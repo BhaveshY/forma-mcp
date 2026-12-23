@@ -108,7 +108,7 @@ Assistant tasks run `codex exec` locally on the user's own ChatGPT/Codex subscri
 
 | Setting | Default | Override (environment variable for the hub) |
 |---|---|---|
-| Model | `gpt-6.1-sol` | `FORMA_MCP_CODEX_MODEL` |
+| Model | `gpt-6.3-astra` | `FORMA_MCP_CODEX_MODEL` |
 | Reasoning effort | `medium` | `FORMA_MCP_CODEX_EFFORT` |
 | Speed tier | `priority` (Codex's "Fast") | `FORMA_MCP_CODEX_TIER` (`default` for normal speed) |
 | Codex executable | found on PATH | `FORMA_MCP_CODEX` (full path) |

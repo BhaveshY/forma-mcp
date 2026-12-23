@@ -139,7 +139,7 @@ export type ExecRunnerOptions = {
   nodePath?: string;
   /** working directory for Codex runs (no project files; keeps context small) */
   workDir?: string;
-  /** Codex model for panel runs. Default gpt-6.1-sol (env FORMA_MCP_CODEX_MODEL). */
+  /** Codex model for panel runs. Default gpt-6.3-astra (env FORMA_MCP_CODEX_MODEL). */
   model?: string;
   /** Reasoning effort. Default "medium" (env FORMA_MCP_CODEX_EFFORT). */
   effort?: string;
@@ -199,7 +199,7 @@ export class ExecRunner implements CodexRunner {
       ...(env ? [`mcp_servers.forma.env={${env}}`] : []),
     ].flatMap((c) => ["-c", c]);
     // --ignore-user-config skips the user's global model settings, so pin them here.
-    const model = this.o.model ?? process.env.FORMA_MCP_CODEX_MODEL ?? "gpt-6.1-sol";
+    const model = this.o.model ?? process.env.FORMA_MCP_CODEX_MODEL ?? "gpt-6.3-astra";
     const effort = this.o.effort ?? process.env.FORMA_MCP_CODEX_EFFORT ?? "medium";
     const tier = this.o.tier ?? process.env.FORMA_MCP_CODEX_TIER ?? "priority";
     const modelCfg = [`model=${toml(model)}`, `model_reasoning_effort=${toml(effort)}`, `service_tier=${toml(tier)}`].flatMap((c) => ["-c", c]);

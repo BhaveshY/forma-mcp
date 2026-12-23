@@ -31,7 +31,7 @@ Codex  ──stdio── forma-mcp (hub, 127.0.0.1:8081) ──WebSocket── b
 The panel adds the one thing Forma does not have: **an assistant that changes the design from plain language**. It does not repeat anything Forma already shows. Area metrics, selection details, design options, visibility, pictures and sun studies stay in Forma's own panels.
 
 - **Ask in plain words** and press Enter, or pick a ready-made task (check planning rules, design report, massing options, podium and tower, fill the site, improve sunlight).
-  - Runs use `codex exec` on your own Codex subscription, with `gpt-6.1-sol`, medium reasoning and the Fast tier.
+  - Runs use `codex exec` on your own Codex subscription, with `gpt-6.3-astra`, medium reasoning and the Fast tier.
   - One live line shows what the assistant is doing; the full list of steps folds away.
   - The Send button turns into **Stop** while a run is going. Follow-up messages continue the same conversation; **New chat** starts over.
 - **After every change** the panel shows what changed, e.g. "Floor area +1,200 m²", and an **Undo this** button that reverses exactly that request.

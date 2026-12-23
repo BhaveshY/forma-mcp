@@ -89,8 +89,8 @@ describe("ExecRunner with a fake codex executable", () => {
     expect(c.argv).toContain("--ignore-user-config"); // only forma loads: fast + few tokens
     expect(c.argv).toContain('mcp_servers.forma.default_tools_approval_mode="approve"');
     expect(c.argv).toContain('mcp_servers.forma.disabled_tools=["forma_script"]');
-    // panel runs: gpt-6.1-sol, medium reasoning, Fast (priority) tier
-    expect(c.argv).toEqual(expect.arrayContaining(['model="gpt-6.1-sol"', 'model_reasoning_effort="medium"', 'service_tier="priority"']));
+    // panel runs: gpt-6.3-astra, medium reasoning, Fast (priority) tier
+    expect(c.argv).toEqual(expect.arrayContaining(['model="gpt-6.3-astra"', 'model_reasoning_effort="medium"', 'service_tier="priority"']));
     expect(c.argv).toContain('mcp_servers.forma.env={FORMA_MCP_PORT="8081",FORMA_MCP_APPROVAL="panel"}');
     expect(c.argv).toContain('mcp_servers.forma.args=["C:/forma-mcp/server.js"]');
     expect(c.argv.slice(-3)).toEqual(["-s", "read-only", "-"]);
