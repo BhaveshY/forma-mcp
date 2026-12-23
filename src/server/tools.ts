@@ -206,7 +206,7 @@ export function registerTools(server: McpServer, link: LinkManager) {
       func: z.string().optional().describe("building function name or id"),
       inside: poly.optional().describe("polygon [[x,y],…]: only elements inside"),
       virtual: z.boolean().optional(),
-      any: z.boolean().optional().describe("include uncategorised nodes"),
+      any: z.boolean().optional().describe("include uncategorised nodes (default true for name searches)"),
       fields: z.array(z.enum(["area", "height", "z", "bbox", "floors", "gfa"])).optional().describe("default [area,height]"),
       limit: z.number().int().min(1).max(500).optional().describe("default 100"),
       offset: z.number().int().min(0).optional(),

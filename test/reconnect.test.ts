@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { WebSocket } from "ws";
 import { BridgeClient, type KvStore, type WsLike } from "../src/bridge/client.js";
 import { Hub, LinkManager, type Timing } from "../src/server/link.js";
+import { Ops } from "../src/bridge/ops.js";
+import { mockForma } from "./mockForma.js";
 
 process.env.FORMA_MCP_HOME = mkdtempSync(join(tmpdir(), "forma-mcp-rc-"));
 const T: Timing = { heartbeatMs: 80, deadMs: 400, bridgeWaitMs: 2500, coldBridgeWaitMs: 300 };
@@ -27,7 +29,7 @@ function memStore(): KvStore {
 }
 
 /** Real BridgeClient against `url`, with a scriptable op runner. */
-function bridge(url: string, hubPort: number, run: (op: string, args: any) => Promise<unknown>, store = memStore()) {
+function bridge(url: string, hubPort: number, run: (op: string, args: any, deadline?: number) => Promise<unknown>, store = memStore()) {
   const states: string[] = [];
   const c = new BridgeClient({
     url,
@@ -110,6 +112,45 @@ describe("bridge ⇄ hub reconnect", () => {
 });
 
 describe("in-flight requests across drops", () => {
+  it("a create timed out by the hub never reaches the SDK when the queue drains", async () => {
+    const h = await hub();
+    const { F, calls } = mockForma();
+    const ops = new Ops(F);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const busy = ops.runInOrder(() => gate);
+    let received = false;
+    bridge(`ws://127.0.0.1:${port}/ws/bridge`, port, (op, args, deadline) => {
+      received = true;
+      return ops.run(op, args, deadline);
+    });
+    await until(() => h.status().bridges.length === 1);
+    try {
+      await expect(h.request({
+        t: "req", id: "late", op: "create", write: true, timeoutMs: 300,
+        args: { items: [{ rect: [100, 0, 20, 12], floors: 3 }] },
+      })).rejects.toThrow(/timed out/);
+      expect(received).toBe(true);
+    } finally { release(); }
+    await busy;
+    await expect(h.request({ t: "req", id: "next", op: "find", args: { category: "buildings" } }))
+      .resolves.toMatchObject({ total: 2 });
+    expect(calls.some((c) => c.fn === "batch")).toBe(false);
+  });
+
+  it("does not repeat a completed edit when browser storage is blocked", async () => {
+    const h = await hub();
+    let runs = 0;
+    const store = memStore();
+    store.set = () => { throw new Error("quota"); };
+    bridge(`ws://127.0.0.1:${port}/ws/bridge`, port, async () => ++runs, store);
+    await until(() => h.status().bridges.length === 1);
+    const req = { t: "req" as const, id: "quota", op: "edit", args: {}, write: true, timeoutMs: 2000 };
+    expect(await h.request(req)).toBe(1);
+    expect(await h.request(req)).toBe(1);
+    expect(runs).toBe(1);
+  });
+
   it("a write interrupted by a dropped socket is resent with the same id and runs exactly once", async () => {
     const h = await hub();
     const px = proxy(port);

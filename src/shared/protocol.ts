@@ -6,7 +6,7 @@ export type OpError = { message: string; fix?: string };
 
 /** id is globally unique (origin process token + seq) and stable across resends. */
 /** tab: pin the request to one Forma window (panel assistant runs); unset = the window the user used last. */
-export type Req = { t: "req"; id: string; op: string; args: unknown; write?: boolean; attempt?: number; timeoutMs?: number; tab?: string };
+export type Req = { t: "req"; id: string; op: string; args: unknown; write?: boolean; attempt?: number; timeoutMs?: number; deadline?: number; tab?: string };
 export type Res =
   | { t: "res"; id: string; ok: true; result: unknown }
   | { t: "res"; id: string; ok: false; error: OpError };
@@ -43,6 +43,7 @@ export type Msg =
   | { t: "update.run" } // bridge → hub: install it now
   | { t: "focus" } // bridge → hub: the user is working in this Forma window
   | { t: "outdated" } // hub → bridge: newer forma-mcp installed; this panel must reload
+  | { t: "panel.current" } // a matching hub reclaimed the port after a temporary version mismatch
   | { t: "ping" }
   | { t: "pong" };
 

@@ -91,6 +91,7 @@ The status line at the top of the panel shows one of these states:
 |---|---|
 | **Connected** (optionally "· Codex chats: N") | Everything works: the panel's buttons, and Codex chats can use Forma. |
 | **Reconnecting…** | The connection dropped briefly. It recovers by itself; no action needed. |
+| Windows Script Host error `80070003` in `forma-mcp-hub.vbs` | Run `node -v` and confirm version 20 or newer. Run the updated installer on the affected Windows account to replace the old login script. If the hub still fails at sign-in, check `%LOCALAPPDATA%\forma-mcp\startup-error.txt` and run `--diagnose`. |
 | **Not connected yet …** | The background service isn't running. Re-run the installer (autostart on) or open Codex. The panel reconnects by itself. |
 | The page doesn't load | Same cause. Start the service, then reload the panel. |
 

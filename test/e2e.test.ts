@@ -14,11 +14,12 @@ import { BridgeClient, type WsLike } from "../src/bridge/client.js";
 
 const PORT = 18000 + Math.floor(Math.random() * 2000);
 const HOME = mkdtempSync(join(tmpdir(), "forma-mcp-test-"));
+const SERVER = process.env.FORMA_MCP_SERVER ?? "dist/server.js";
 
 function startClient() {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: ["dist/server.js"],
+    args: [SERVER],
     env: { ...process.env, FORMA_MCP_PORT: String(PORT), FORMA_MCP_HOME: HOME } as Record<string, string>,
     stderr: "pipe",
   });
@@ -27,7 +28,7 @@ function startClient() {
 }
 
 // The panel must carry the same build id as the server, or the server treats it as outdated.
-const SERVER_BUILD = execFileSync(process.execPath, ["dist/server.js", "--version", "--build"], { encoding: "utf8" }).trim().split(" ")[1];
+const SERVER_BUILD = execFileSync(process.execPath, [SERVER, "--version", "--build"], { encoding: "utf8" }).trim().split(" ")[1];
 
 /** The real bridge connection code (BridgeClient) driving Ops against the mock SDK. */
 function startBridge(F: any) {
@@ -35,7 +36,7 @@ function startBridge(F: any) {
   const c = new BridgeClient({
     url: `ws://127.0.0.1:${PORT}/ws/bridge`,
     connect: (u) => new WebSocket(u, { origin: `http://localhost:${PORT}` }) as unknown as WsLike,
-    run: (op, args) => ops.run(op, args),
+    run: (op, args, deadline) => ops.run(op, args, deadline),
     info: async () => ({ projectId: "proj", projectName: "Test Site", canEdit: true, build: SERVER_BUILD }),
   });
   c.start();

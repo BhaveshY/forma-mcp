@@ -1,8 +1,8 @@
 // Installer on a clean, throw-away profile: every location is a temp folder, so the real
 // Codex config, autostart and hub are never touched. Windows only; needs `npm run release`.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -54,3 +54,35 @@ describe.skipIf(!run)("installer (fresh profile)", () => {
     expect(after).toContain('model = "gpt-6.1-sol"');
   }, 240000);
 });
+
+it.skipIf(!run)("starts the actual login script with Unicode paths, a changed PATH and a moved runtime", async () => {
+  const root = mkdtempSync(join(tmpdir(), "fmcp-login-"));
+  const inst = join(root, "B\u00fcro M\u00fcnchen"), startup = join(root, "Startup");
+  mkdirSync(startup);
+  const marker = join(inst, "started");
+  const source = join(root, "probe.js");
+  writeFileSync(source, `
+    if (process.argv[2] === "--hub") require("fs").writeFileSync(__dirname + "/started", process.env.FORMA_MCP_PORT);
+    else console.log(process.argv[2] === "--version" ? "0.1.0" : '{"hub":"running"}');
+  `);
+  const result = ps(["-Source", source, "-InstallDir", inst, "-StartupDir", startup, "-CodexHome", join(root, "codex"), "-Port", "29181"], {});
+  expect(result.out).toContain("FORMA_MCP_INSTALL_OK");
+  const script = join(startup, "forma-mcp-hub.vbs");
+  const launch = (path: string) => execFileSync(join(process.env.SystemRoot!, "System32", "cscript.exe"), ["//nologo", script], {
+    windowsHide: true, timeout: 10000, env: { ...process.env, PATH: path, Path: path },
+  });
+  const check = () => vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("29181"));
+  await check();
+  renameSync(marker, marker + ".install");
+  launch(process.env.SystemRoot!);
+  await check();
+  renameSync(marker, marker + ".login");
+  const vbs = readFileSync(script, "utf16le");
+  expect(vbs).toContain(inst);
+  writeFileSync(script, vbs.replace(/^nodePath = ".*"$/m, 'nodePath = "C:\\missing-runtime\\node.exe"'), "utf16le");
+  launch(process.env.PATH!);
+  await check();
+  renameSync(join(inst, "server.js"), join(inst, "removed.js"));
+  expect(() => launch(process.env.PATH!)).toThrow();
+  expect(readFileSync(join(inst, "startup-error.txt"), "utf16le")).toContain("server.js");
+}, 120000);

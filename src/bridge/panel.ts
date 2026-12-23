@@ -405,7 +405,11 @@ export function mountPanel(root: HTMLElement, ctrl: PanelController, opts: { sto
       else if (canEdit !== false) el?.remove();
     },
     /** A newer forma-mcp is installed: this panel's code is old and must not be used for changes. */
-    setOutdated() {
+    setOutdated(outdated = true) {
+      if (!outdated) {
+        document.getElementById("outdated")?.remove();
+        return;
+      }
       if (document.getElementById("outdated")) return;
       document.getElementById("update")?.remove();
       banners.prepend(h("div", { id: "outdated", class: "card bad" }, h("b", {}, "A newer version of Forma MCP is installed."), " Reload this Forma tab (F5) and open the panel again. Until then the panel can only read, not change the design."));

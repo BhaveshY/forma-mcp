@@ -315,7 +315,7 @@ export class Hub {
         this.selected = b.id; // newest bridge wins (reloaded tab, popped-out panel)
         this.lastBridgeAt = Date.now();
         ws.send(JSON.stringify({ t: "agents", n: this.agentCount() } satisfies Msg));
-        if (outdated(b)) ws.send(JSON.stringify({ t: "outdated" } satisfies Msg));
+        ws.send(JSON.stringify({ t: outdated(b) ? "outdated" : "panel.current" } satisfies Msg));
         if (this.active_) ws.send(JSON.stringify({ t: "ai.active", ...this.active_ } satisfies Msg));
         if (this.update) ws.send(JSON.stringify({ t: "update", version: this.update.version, build: this.update.build } satisfies Msg));
         log("info", `panel ${b.id} connected (tab ${b.info.tabId ?? "?"}, build ${b.info.build ?? "?"}${outdated(b) ? ", OUTDATED" : ""}, can edit: ${b.info.canEdit})`);
@@ -380,7 +380,7 @@ export class Hub {
   private submit(req: Req, origin: Origin) {
     const timeoutMs = req.timeoutMs ?? 30000;
     const p: Pending = {
-      req, origin, sends: 0,
+      req: { ...req, deadline: Date.now() + timeoutMs }, origin, sends: 0,
       timer: setTimeout(() => (log("warn", `${req.op} timed out after ${Math.round(timeoutMs / 1000)} s (write: ${!!req.write}, sends: ${p.sends})`), this.finish(p, {
         t: "res", id: req.id, ok: false,
         error: {

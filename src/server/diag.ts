@@ -12,6 +12,13 @@ export async function diagnostics(o: { version: string; build: string; port: num
   const cfg = join(codexHome, "config.toml");
   const cfgText = existsSync(cfg) ? readFileSync(cfg, "utf8") : "";
   const startup = join(process.env.APPDATA ?? "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup", "forma-mcp-hub.vbs");
+  const failure = join(installDir(), "startup-error.txt");
+  let login = existsSync(startup) ? "yes" : "no";
+  try {
+    if (existsSync(failure)) login += " - last launch failed: " + readFileSync(failure, "utf16le").trim().slice(0, 300);
+    else if (existsSync(startup) && !readFileSync(startup, "utf16le").includes("nodePath = "))
+      login += " (legacy launcher, rerun the installer to repair startup)";
+  } catch { login += " (could not read launcher diagnostics)"; }
   let health: unknown = "not running";
   try {
     const r = await fetch(`http://127.0.0.1:${o.port}/health`, { signal: AbortSignal.timeout(1500) });
@@ -26,7 +33,7 @@ export async function diagnostics(o: { version: string; build: string; port: num
     o.hub ? `hub status: ${JSON.stringify(o.hub)}` : "",
     codex ? `codex: ${JSON.stringify(codex)}` : "",
     `codex config: ${existsSync(cfg) ? cfg : "missing"} · forma entry: ${/\[mcp_servers\.forma\]/.test(cfgText) ? "yes" : "NO"}`,
-    `login autostart: ${existsSync(startup) ? "yes" : "no"}`,
+    `login autostart: ${login}`,
     `log file: ${logFile()}`,
     "--- recent log ---",
     tail(80),

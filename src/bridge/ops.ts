@@ -97,13 +97,19 @@ export class Ops {
   constructor(private F: F, private log: (message: string) => void = () => {}) {}
 
   // ---------- dispatch ----------
-  async run(op: string, args: AnyObj = {}): Promise<unknown> {
+  async run(op: string, args: AnyObj = {}, deadline?: number): Promise<unknown> {
     if (op === "ping") return "pong";
     const capacitySave = op === "check" && args.action === "capacity" && args.create === true && !args.preview;
     if (capacitySave && this.capacitySaveQueued)
       throw new FormaError("Eine Bebaubarkeitsplatzierung läuft bereits.", "Prüfen Sie den Entwurf, bevor Sie eine weitere Platzierung berechnen.");
     if (capacitySave) this.capacitySaveQueued = true;
-    return this.runInOrder(() => this.dispatch(op, args)).finally(() => {
+    // Do not start stale work after a slow SDK call. An operation already
+    // running still owns the queue until persistence and readback finish.
+    return this.runInOrder(() => {
+      if (deadline !== undefined && Date.now() >= deadline)
+        throw new FormaError(`The ${op} request expired in the queue before it started.`, "Check forma_status and the active design before retrying.");
+      return this.dispatch(op, args);
+    }).finally(() => {
       if (capacitySave) this.capacitySaveQueued = false;
     });
   }
@@ -371,7 +377,11 @@ export class Ops {
     } else if (a.paths) {
       const ps = new Set<string>(a.paths);
       list = list.filter((n) => ps.has(n.path));
-    } else if (!a.any) list = list.filter((n) => n.cat);
+    } else if (!(a.any ?? a.name?.trim())) {
+      // Forma can store named masses and meshes without a category.
+      // Keep ordinary listings compact, but allow a name search to find them.
+      list = list.filter((n) => n.cat);
+    }
     if (a.category) {
       const cats = [a.category].flat().map(normCat);
       list = list.filter((n) => n.cat && cats.includes(n.cat));

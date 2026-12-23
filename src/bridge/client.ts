@@ -25,7 +25,7 @@ export type UiState = "connected" | "reconnecting" | "waiting";
 export type BridgeClientOpts = {
   url: string;
   connect: (url: string) => WsLike;
-  run: (op: string, args: Record<string, unknown>) => Promise<unknown>;
+  run: (op: string, args: Record<string, unknown>, deadline?: number) => Promise<unknown>;
   info: () => Promise<BridgeInfo>;
   store?: KvStore;
   heartbeatMs?: number; // how often we check / send app pings
@@ -59,6 +59,7 @@ export class BridgeClient {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private tick?: ReturnType<typeof setInterval>;
   private inflight = new Map<string, Promise<Res>>();
+  private completedWrites = new Map<string, { res: Res; at: number }>();
   private recentReads = new Map<string, { res: Res; at: number }>();
   readonly o: Required<Omit<BridgeClientOpts, "store" | "onState" | "onLog" | "onMessage">> & BridgeClientOpts;
   stats = { connects: 0, served: 0, deduped: 0 };
@@ -187,6 +188,7 @@ export class BridgeClient {
     }
     this.emit();
     this.pruneReads(now);
+    for (const [id, record] of this.completedWrites) if (now - record.at > REC_TTL) this.completedWrites.delete(id);
   }
 
   private safeSend(m: Msg) {
@@ -209,6 +211,11 @@ export class BridgeClient {
       return this.safeSend(cachedRead.res);
     }
     if (req.write) {
+      const completed = this.completedWrites.get(req.id);
+      if (completed) {
+        this.stats.deduped++;
+        return this.safeSend(completed.res);
+      }
       const rec = this.readRec(req.id);
       if (rec?.s === "done" && rec.res) {
         this.stats.deduped++;
@@ -230,8 +237,14 @@ export class BridgeClient {
     const res = await p;
     this.inflight.delete(req.id);
     if (req.write) {
-      const json = JSON.stringify(res);
-      this.writeRec(req.id, { s: "done", t: Date.now(), res: json.length < 200_000 ? res : { t: "res", id: req.id, ok: true, result: { note: "applied (result too large to cache)" } } });
+      // Storage can be blocked or full. A lost acknowledgement must still
+      // replay the outcome, including a failure, without applying the edit twice.
+      const cached: Res = !res.ok || JSON.stringify(res).length < 200_000 ? res
+        : { t: "res", id: req.id, ok: true, result: { note: "applied (result too large to cache)" } };
+      const now = Date.now();
+      this.completedWrites.set(req.id, { res: cached, at: now });
+      if (this.completedWrites.size > REC_MAX) this.completedWrites.delete(this.completedWrites.keys().next().value!);
+      this.writeRec(req.id, { s: "done", t: now, res: cached });
     } else this.recentReads.set(req.id, { res, at: Date.now() });
     this.stats.served++;
     this.safeSend(res); // current socket; if down, the hub resends this id and gets the cached result
@@ -240,7 +253,7 @@ export class BridgeClient {
   private async exec(req: Req): Promise<Res> {
     const t0 = Date.now();
     try {
-      const result = await this.o.run(req.op, (req.args ?? {}) as Record<string, unknown>);
+      const result = await this.o.run(req.op, (req.args ?? {}) as Record<string, unknown>, req.deadline);
       this.log(`✓ ${req.op} ${Date.now() - t0}ms`);
       return { t: "res", id: req.id, ok: true, result };
     } catch (e) {

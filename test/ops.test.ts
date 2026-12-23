@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Ops, gridStats } from "../src/bridge/ops.js";
 import { area, signedArea, cleanRing, extrude, offset, earcut, mul, rotationZ, translation } from "../src/shared/geom.js";
 import { mockForma } from "./mockForma.js";
@@ -35,6 +35,18 @@ describe("geom", () => {
 });
 
 describe("ops", () => {
+  it("finds a named mass without a category, preserving explicit category filters", async () => {
+    const { F } = mockForma();
+    const ops = new Ops(F);
+    const created: any = await ops.run("create", { items: [
+      { type: "mass", name: "QA Volume", rect: [100, 0, 6, 9], height: 7 },
+    ] });
+    const query = { name: "qa vol", fields: [] };
+    await expect(ops.run("find", query)).resolves.toMatchObject({ total: 1, paths: created.paths });
+    await expect(ops.run("find", { ...query, any: false })).resolves.toMatchObject({ total: 0 });
+    await expect(ops.run("find", { ...query, category: "building" })).resolves.toMatchObject({ total: 0 });
+  });
+
   it("status summarises the scene", async () => {
     const { F } = mockForma();
     const s: any = await new Ops(F).run("status");
@@ -221,4 +233,20 @@ describe("ops", () => {
     const m = mockForma();
     await expect(new Ops(m.F).run("edit", { ops: [{ op: "props", paths: [m.paths.b1], patch: { e2e: { tag: 1 } } }] })).rejects.toMatchObject({ message: expect.stringMatching(/office:tags/) });
   });
+});
+
+it("drops a queued create when its hub deadline passes and lets the next read run", async () => {
+  const { F, children } = mockForma();
+  const before = children.length;
+  const ops = new Ops(F);
+  vi.useFakeTimers();
+  try {
+    const end = Date.now() + 1000;
+    const slowRead = ops.runInOrder(async () => { vi.advanceTimersByTime(1100); });
+    const create = ops.run("create", { items: [{ rect: [100, 0, 20, 12], floors: 3 }] }, end);
+    await slowRead;
+    await expect(create).rejects.toThrow(/expired in the queue/);
+    expect(children).toHaveLength(before);
+    await expect(ops.run("find", { category: "buildings" })).resolves.toMatchObject({ total: 2 });
+  } finally { vi.useRealTimers(); }
 });

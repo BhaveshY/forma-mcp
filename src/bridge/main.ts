@@ -87,12 +87,12 @@ const client = new BridgeClient({
   url: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/bridge`,
   connect: (url) => new WebSocket(url) as unknown as WsLike,
   // Requests from Codex (via the hub). "ui.approve" asks the person in this panel.
-  run: async (op, args) => {
+  run: async (op, args, deadline) => {
     if (op === "ui.approve") {
       const ok = panel ? await panel.askApproval(String(args.title ?? "Approve this step?"), args.detail as string | undefined) : false;
       return { approved: ok };
     }
-    return ops.run(op, args);
+    return ops.run(op, args, deadline);
   },
   info: async () => {
     const i = await info(true);
@@ -118,7 +118,7 @@ const client = new BridgeClient({
       else { elsewhereRun = m.runId; panel?.busyElsewhere(true); }
     } else if (m.t === "diag.res") diagWaiters.get(m.id)?.(m.text), diagWaiters.delete(m.id);
     else if (m.t === "update") panel?.setUpdate(m.version, () => client.push({ t: "update.run" } satisfies Msg));
-    else if (m.t === "outdated") panel?.setOutdated();
+    else if (m.t === "outdated" || m.t === "panel.current") panel?.setOutdated(m.t === "outdated");
   },
 });
 client.start();

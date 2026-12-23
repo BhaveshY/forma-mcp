@@ -171,9 +171,49 @@ if ($NoAutostart) {
   if (Test-Path $AutostartVbs) { Remove-Item $AutostartVbs -Force }
   Say 'autostart skipped (-NoAutostart): open Codex before loading the Forma panel'
 } else {
-  $portEnv = if ($Port -ne 8081) { "sh.Environment(`"PROCESS`")(`"FORMA_MCP_PORT`") = `"$Port`"`r`n" } else { '' }
-  $vbs = "Set sh = CreateObject(`"WScript.Shell`")`r`n$portEnv" + "sh.Run `"`"`"$NodeCmd`"`" `"`"$ServerPath`"`" --hub`", 0, False`r`n"
-  [IO.File]::WriteAllText($AutostartVbs, $vbs, [Text.Encoding]::ASCII)
+  # Explorer's PATH can differ from the installing shell. Prefer the verified
+  # executable and resolve an upgraded Node only from absolute PATH entries.
+  New-Item -ItemType Directory -Force -Path $StartupDir | Out-Null
+  $vbs = @"
+Option Explicit
+Dim sh, fs, nodePath, server, report, folder, candidate, q
+Set sh = CreateObject("WScript.Shell")
+Set fs = CreateObject("Scripting.FileSystemObject")
+nodePath = "$($node.Source)"
+server = "$ServerPath"
+report = fs.BuildPath(fs.GetParentFolderName(server), "startup-error.txt")
+q = Chr(34)
+Sub Failed(reason)
+  On Error Resume Next
+  Dim output
+  Set output = fs.CreateTextFile(report, True, True)
+  output.WriteLine Now & " - " & reason & ". Run the Forma MCP installer again."
+  output.Close
+  WScript.Quit 5
+End Sub
+If Not fs.FileExists(server) Then Failed "Missing server.js"
+If Not fs.FileExists(nodePath) Then
+  For Each folder In Split(sh.Environment("PROCESS")("PATH"), ";")
+    folder = Replace(Trim(folder), q, "")
+    If Mid(folder, 2, 2) = ":\" Then
+      candidate = fs.BuildPath(folder, "node.exe")
+      If fs.FileExists(candidate) Then
+        nodePath = candidate
+        Exit For
+      End If
+    End If
+  Next
+End If
+If Not fs.FileExists(nodePath) Then Failed "Missing node.exe"
+On Error Resume Next
+sh.Environment("PROCESS")("FORMA_MCP_PORT") = "$Port"
+sh.CurrentDirectory = fs.GetParentFolderName(server)
+If Err.Number <> 0 Then Failed "Cannot set the hub directory or port"
+sh.Run q & nodePath & q & " " & q & server & q & " --hub", 0, False
+If Err.Number <> 0 Then Failed "Cannot launch node.exe (" & Hex(Err.Number) & ")"
+If fs.FileExists(report) Then fs.DeleteFile report
+"@
+  [IO.File]::WriteAllText($AutostartVbs, $vbs, [Text.Encoding]::Unicode)
   # Windows can pass unrelated inheritable handles to a detached child, including the
   # installer's capture pipe. Create the supervisor with handle inheritance disabled.
   $env:FORMA_MCP_PORT = "$Port"

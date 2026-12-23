@@ -126,6 +126,11 @@ describe("panel (real DOM)", () => {
     expect($("#offline")).toBeNull();
     panel.setOutdated();
     expect($("#outdated")!.textContent).toMatch(/Reload this Forma tab/);
+    panel.setConnection("reconnecting", "Reconnecting");
+    panel.setConnection("connected", "Connected");
+    expect($("#outdated")).not.toBeNull(); // connection alone does not establish compatibility
+    panel.setOutdated(false);
+    expect($("#outdated")).toBeNull();
   });
 
   it("answers are formatted (lists, tables, bold) and model text can never inject HTML", async () => {
